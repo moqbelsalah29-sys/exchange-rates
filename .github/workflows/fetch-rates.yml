@@ -1,0 +1,38 @@
+name: Fetch Exchange Rates
+
+on:
+  schedule:
+    - cron: "0 * * * *"   # يشتغل كل ساعة
+  workflow_dispatch:       # تشغيل يدوي من GitHub
+
+jobs:
+  update-rates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v3
+
+      - name: Fetch page and extract data
+        run: |
+          curl -A "Mozilla/5.0" -s https://ye-rial.com/aden/ > page.html
+
+          # استخراج الأسعار (مؤقت – هنعدل regex بعد التجربة)
+          USD_BUY=$(grep -oP '(?<=دولار.*?شراء</td><td>).*?(?=</td>)' page.html | head -1)
+          USD_SELL=$(grep -oP '(?<=دولار.*?بيع</td><td>).*?(?=</td>)' page.html | head -1)
+          SAR_BUY=$(grep -oP '(?<=سعودي.*?شراء</td><td>).*?(?=</td>)' page.html | head -1)
+          SAR_SELL=$(grep -oP '(?<=سعودي.*?بيع</td><td>).*?(?=</td>)' page.html | head -1)
+          DATE=$(date '+%Y-%m-%d %H:%M:%S')
+
+          echo "{
+            \"usd\": { \"buy\": \"$USD_BUY\", \"sell\": \"$USD_SELL\" },
+            \"sar\": { \"buy\": \"$SAR_BUY\", \"sell\": \"$SAR_SELL\" },
+            \"last_update\": \"$DATE\"
+          }" > data.json
+
+      - name: Commit and push changes
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "actions@github.com"
+          git add data.json
+          git commit -m "Update exchange rates [skip ci]" || echo "No changes to commit"
+          git push
